@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0d1422"><title>خطوة وثبات | لعبة التوازن بالصوت</title><link rel="stylesheet" href="style.css?v=11"></head>
+<body>
+<main>
+  <header><a class="brand" href="./"><span class="logo">≈</span><span>خطوة وثبات<small>مغامرة بصوتك</small></span></a><span class="tag">حبل أطول · <b id="build">صوت 11</b></span></header>
+  <section class="intro"><span class="eyebrow">نَفَس هادئ. خطوة ثابتة.</span><h1>كل عبارة… خطوة.</h1><p>قل أي عبارة بهدوء للمشي البطيء، وكرّر أسرع للمشي السريع. بالسكوت تمشي ببطء شديد، تميل تدريجيًا وتسقط خلال نحو ٥ ثوانٍ.<br><strong>«يا علي» · «يا الله» · «يا رسول الله» · «الله أكبر»</strong></p></section>
+  <section class="game" aria-label="ساحة اللعبة">
+    <canvas id="scene" aria-label="شخصية تعبر حبلًا ضيقًا والنار على الجانبين"></canvas>
+    <div class="hud"><span class="stage">عبور الوادي <b>+20٪ مسار</b></span><span id="mode">بانتظار البداية</span></div>
+    <div class="distance"><span>البداية</span><div><i id="progress"></i></div><span>الأمان <b id="percent">0٪</b></span></div>
+    <div class="overlay" id="overlay"><div class="playmark" id="playmark">◈</div><h2 id="title">خطوة صغيرة… وتحدّي كبير</h2><p id="description">إيقاعك يحدد سرعتك. السكوت يخلّ بالتوازن. إذا مالت لليمين، كرّر بسرعة وبصوت أعلى شوي حتى تنقذها. بدون صراخ.</p><button id="start" class="primary">ابدأ بالصوت <span>←</span></button><button id="demo" class="secondary">جرّب بدون مايك · وضع تجربة</button></div>
+    <div id="cue" class="cue" aria-live="polite"></div>
+  </section>
+  <section class="controls">
+    <div class="balance"><div class="label"><span>مستوى التوازن</span><b id="balanceText">جاهز</b></div><div class="meter"><i id="balanceFill"></i></div><small><span id="pace">مشي بطيء جدًا · السكوت يخلّ بالتوازن</span></small></div>
+    <div class="voice"><div class="label"><span><i id="dot"></i> <b id="micStatus" role="status">المايك غير مفعّل</b></span><button id="retry" class="textbutton">إعادة ↻</button></div><p id="accepted" aria-live="polite">بعد البدء، كل عبارة مقبولة تعطي خطوة وتعيد التوازن.</p><p id="heard" aria-live="polite">العبارة تحرّكك؛ الإيقاع يحدد السرعة، وارتفاع نسبي مريح ينقذك.</p></div>
+    <div class="demo-buttons"><button id="slow" class="secondary" disabled>عبارة هادئة · يا الله</button><button id="fast" class="secondary" disabled>عبارة سريعة · يا رسول الله</button><button id="boost" class="primary boost" disabled>إنقاذ · سريع وأعلى <small>محاكاة يدوية فقط</small></button><button id="help" class="secondary help" disabled>محاكاة المدّ · استدعاء المساعدة 🪽</button></div>
+  </section>
+  <div class="help-info"><b id="helpStatus">مساعدة متاحة · مدّ يا علي أو يا الله</b><p>مدّ «يا علييي» أو «يا الله» براحة لاستدعاء شخصيات ملائكية خيالية بجناحين يرفرفان تحملك قليلًا وتنزلك على الحبل.</p><small>الاستدعاء يجمع التعرّف على النداء مع نحو ١٫٣ ثانية من صوت متصل. هذا تقدير لمدة الصوت، وليس قياسًا دقيقًا لمدّ كلمة بعينها. تصميم خيالي لا يصف الشكل الحقيقي للملائكة.</small></div><div class="volume"><span id="volumeText">معايرة الصوت: قل العبارة مرتين بهدوء بعد البدء</span><div><i id="volumeFill"></i></div></div><div class="notes"><p><span>01</span> اسمح للمايك <span>02</span> قل إحدى العبارات الأربع <span>03</span> أسرع وأعلى شوي للإنقاذ</p><small>لعبة خيالية؛ النجاح والخسارة ما يقيسان الإيمان. التعرّف الصوتي قد يحتاج إنترنت حسب المتصفح.</small></div>
+</main><script src="game.js?v=11"></script>
+</body></html>
