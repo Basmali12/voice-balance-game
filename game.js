@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id),canvas=$('scene'),ctx=canvas.getContext(
 const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
 let state='idle',demo=false,balance=1,progress=0,elapsed=0,clock=0,last=0,fallTime=0,recognizer=null,session=0,restarting=null,lastBoost=-10,cueUntil=0;
 let stepLeft=0,speed=0,lastPhrase=-100,dangerTime=0,walkPhase=0,audio=null,baseline=0,calibration=[],noise=.003,lastVoiced=-100,levels=[],peak=0,lastPhraseSample=-100;
-const BUILD='إصدار 14';
+const BUILD='إصدار 15';
 let voiceOwner=null,recognitionEpoch=0;
 const record=()=>{};let acceptedTotal=0,lastAccepted='';
 const PATH_LENGTH=1.2;
