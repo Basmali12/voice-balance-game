@@ -36,35 +36,94 @@
   });
   document.getElementById('sceneRetry').addEventListener('click', () => document.getElementById('retry').click());
   const openedAsApp = () => standalone.matches || navigator.standalone === true;
+  const dialog = document.getElementById('installDialog');
+  const installMessage = document.getElementById('installMessage');
+  const steps = document.getElementById('installSteps');
+  const retryInstall = document.getElementById('installRetry');
+  const installLink = document.getElementById('installLink');
+  const triggers = [install, document.getElementById('installAgain')].filter(Boolean);
+  let installing = false, actionConfirmed = false, promptTimer = null;
+  const currentAppURL = () => { const url = new URL(root); url.searchParams.set('release', release); return url.href; };
+  function showInstall(message, showSteps = true) {
+    installMessage.textContent = message; help.textContent = message;
+    steps.hidden = !showSteps; retryInstall.hidden = !promptEvent || installing;
+    installLink.value = currentAppURL();
+    if (!dialog.open) dialog.showModal();
+  }
+  function fillInstallSteps() {
+    const ua = navigator.userAgent;
+    const ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const embedded = /FBAN|FBAV|Instagram|; wv|TikTok|MicroMessenger|GSA\//i.test(ua);
+    const lines = ios ? [
+      'افتح رابط التطبيق في Safari على iPhone أو iPad.',
+      'اضغط زر المشاركة ثم «إضافة إلى الشاشة الرئيسية»، ثم «إضافة». إذا ظهر خيار «فتح كتطبيق ويب» فعّله.',
+      'إذا الرابط داخل تطبيق آخر، استخدم «فتح في Safari» من قائمته أو انسخ الرابط أدناه وافتحه في Safari.'
+    ] : /Android/i.test(ua) ? [
+      'افتح الرابط في Chrome على الهاتف.',
+      'اضغط قائمة Chrome ⋮ ثم «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية»، وأكمل تأكيد المتصفح.',
+      'إذا ما ظهر الخيار، فقد لا يوفّر المتصفح التثبيت الآن أو يكون التطبيق مثبتًا. افتحه من أيقونته إن كانت موجودة.'
+    ] : [
+      'في Chrome أو Edge افتح قائمة المتصفح وابحث عن «تثبيت التطبيق» أو «تثبيت الصفحة كتطبيق». قد يختلف اسم الخيار.',
+      'على iPhone افتح الرابط في Safari ثم مشاركة ← إضافة إلى الشاشة الرئيسية.',
+      'على أندرويد افتح الرابط في Chrome ثم ⋮ ← تثبيت التطبيق أو إضافة إلى الشاشة الرئيسية.'
+    ];
+    if (embedded || !ios) lines.push('إذا فتح الرابط داخل تطبيق أو متصفح مدمج، افتحه من قائمة التطبيق في متصفح الهاتف، أو انسخ الرابط أدناه. لا يمكن للموقع إجبار المتصفح على التثبيت.');
+    steps.replaceChildren(...lines.map(text => { const li = document.createElement('li'); li.textContent = text; return li; }));
+  }
   function renderInstall() {
-    install.textContent = openedAsApp() ? 'مفتوح كتطبيق' : installedThisPage ? 'التثبيت اكتمل' : 'ثبّت اللعبة على هاتفك';
-    install.disabled = openedAsApp() || installedThisPage;
-    if (openedAsApp()) help.textContent = 'التطبيق يحتاج إنترنت. نفحص التحديث عند الفتح والرجوع إليه.';
+    install.textContent = openedAsApp() ? 'معلومات تثبيت التطبيق' : installedThisPage ? 'تم التثبيت · التفاصيل' : 'ثبّت اللعبة على هاتفك';
+    // Keep the control usable: an already-installed app must explain its state on click.
+    for (const button of triggers) { button.disabled = false; button.setAttribute('aria-disabled', String(installing)); }
+    if (openedAsApp()) help.textContent = 'أنت فاتح التطبيق بوضع مستقل. يحتاج إنترنت للتشغيل والتحديث.';
   }
   window.addEventListener('beforeinstallprompt', event => {
     event.preventDefault(); promptEvent = event;
-    if (!openedAsApp()) help.textContent = 'جاهز للتثبيت. افتح اللعبة كتطبيق مستقل، مع اتصال بالإنترنت.';
+    if (dialog.open && !installing && !installedThisPage) showInstall('نافذة تثبيت المتصفح أصبحت جاهزة. اضغط «عرض نافذة التثبيت».', true);
     renderInstall();
   });
   window.addEventListener('appinstalled', () => {
-    installedThisPage = true; promptEvent = null;
-    help.textContent = 'أبلغ المتصفح باكتمال التثبيت. تقدر تفتح اللعبة من أيقونتها.';
+    installedThisPage = true; promptEvent = null; installing = false; clearTimeout(promptTimer);
+    showInstall('أكّد المتصفح اكتمال التثبيت. افتح التطبيق من أيقونته على جهازك.', false);
     renderInstall();
   });
   standalone.addEventListener?.('change', renderInstall);
-  install.addEventListener('click', async () => {
-    if (openedAsApp() || installedThisPage) return;
-    if (promptEvent) {
-      const event = promptEvent; promptEvent = null;
-      try {
-        await event.prompt(); const choice = await event.userChoice;
-        help.textContent = choice.outcome === 'accepted' ? 'اخترت التثبيت؛ أكمل خطوة المتصفح إذا ظهرت. ننتظر تأكيده.' : 'أُغلقت نافذة التثبيت. تقدر تثبّتها لاحقًا من قائمة المتصفح.';
-      } catch { help.textContent = 'تعذّر فتح نافذة التثبيت. استخدم قائمة المتصفح ثم «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية».'; }
-    } else {
-      const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-      help.textContent = ios ? 'على iPhone أو iPad: افتح الرابط في Safari، ثم مشاركة ← إضافة إلى الشاشة الرئيسية. ظهور الخيار يعتمد على المتصفح.' : 'إذا ما ظهرت نافذة تثبيت: افتح قائمة المتصفح ⋮ واختر «تثبيت التطبيق» أو «إضافة إلى الشاشة الرئيسية». إذا مثبتة عندك، افتحها من الأيقونة. المتصفح قد لا يوفّر التثبيت هنا.';
-    }
-    help.hidden = false;
+  function requestInstall(preferCapturedPrompt = false) {
+    fillInstallSteps();
+    if (openedAsApp()) { showInstall('أنت تستخدم التطبيق بالفعل بوضع مستقل. لا تحتاج تثبيته من جديد.', false); return; }
+    if (installedThisPage) { showInstall('أكّد المتصفح اكتمال التثبيت في هذه الزيارة. افتحه من أيقونته.', false); return; }
+    if (installing) { showInstall('طلب التثبيت ما زال بانتظار المتصفح. إذا ما ظهرت نافذته، استخدم الخطوات أدناه.', true); return; }
+    if (actionConfirmed) { showInstall('أكّد المتصفح إتمام التثبيت أو فتح التطبيق المثبّت. إذا ما لقيت الأيقونة، راجع الخطوات أدناه.', true); return; }
+    const useCaptured = !!promptEvent && (preferCapturedPrompt || typeof navigator.install !== 'function');
+    if (!useCaptured && typeof navigator.install !== 'function') { showInstall('هذا المتصفح لم يوفّر نافذة تثبيت مباشرة الآن. تقدر تثبّت التطبيق من قائمته بالخطوات التالية.', true); return; }
+    installing = true; renderInstall(); showInstall('نطلب نافذة التثبيت من المتصفح… ظهورها وإتمامها يعتمد على دعم جهازك.', false);
+    promptTimer = setTimeout(() => { if (installing) showInstall('الطلب بانتظار المتصفح. إذا ما ظهرت نافذة النظام، استخدم خطوات التثبيت أدناه.', true); }, 4000);
+    let request;
+    try {
+      // Invoke synchronously inside the click handler, before any awaited work.
+      if (useCaptured) {
+        const event = promptEvent; promptEvent = null;
+        request = Promise.resolve(event.prompt()).then(() => event.userChoice).then(choice => ({ kind: 'prompt', choice }));
+      } else request = Promise.resolve(navigator.install()).then(() => ({ kind: 'native' }));
+    } catch (error) { request = Promise.reject(error); }
+    request.then(result => {
+      if (installedThisPage) return;
+      if (result.kind === 'native') { actionConfirmed = true; showInstall('أكّد المتصفح إتمام التثبيت أو فتح التطبيق المثبّت. يمكنك متابعة التطبيق من أيقونته.', false); }
+      else if (result.choice.outcome === 'accepted') showInstall('اخترت التثبيت. ننتظر إشعار المتصفح باكتماله؛ لا تغلق خطوة التأكيد إذا ظهرت.', true);
+      else showInstall('أُغلقت نافذة التثبيت أو لم يكتمل الطلب. تقدر تعيد المحاولة من قائمة المتصفح.', true);
+    }).catch(error => {
+      const message = error?.name === 'AbortError' ? 'أُلغي التثبيت أو لم يستطع المتصفح إتمامه.' : 'المتصفح لم يسمح ببدء التثبيت المباشر هنا.';
+      showInstall(message + ' استخدم الخطوات أدناه، أو جرّب نافذة المتصفح إذا أصبحت متاحة.', true);
+    }).finally(() => { clearTimeout(promptTimer); installing = false; renderInstall(); retryInstall.hidden = !promptEvent; });
+  }
+  for (const button of triggers) button.addEventListener('click', () => requestInstall());
+  retryInstall.addEventListener('click', () => requestInstall(true));
+  document.getElementById('installClose').addEventListener('click', () => dialog.close());
+  document.getElementById('copyInstallLink').addEventListener('click', async () => {
+    const note = document.getElementById('copyInstallStatus');
+    try {
+      if (!navigator.clipboard?.writeText) throw Error('clipboard unavailable');
+      await navigator.clipboard.writeText(currentAppURL()); note.textContent = 'تم نسخ الرابط. افتحه في Chrome أو Safari على هاتفك.';
+    } catch { installLink.focus(); installLink.select(); note.textContent = 'تعذّر النسخ التلقائي. الرابط محدد أمامك؛ انسخه يدويًا وافتحه في متصفح الهاتف.'; }
   });
   function renderUpdate() {
     if (!latest) return;

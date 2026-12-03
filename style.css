@@ -13,3 +13,9 @@
 .update-notice{position:fixed;top:calc(58px + env(safe-area-inset-top));left:12px;right:12px;max-width:650px;margin-inline:auto}.welcome:not([hidden])~.update-notice{display:none}#gameView .cue:empty{display:none}
 
 .top-actions button{min-width:44px}.top-actions .help-toggle{min-width:44px}
+
+#installDialog{width:min(480px,calc(100% - 24px));max-height:88svh;padding:20px;overflow-y:auto;text-align:right}#installDialog h2{margin-bottom:18px}#installMessage{font-size:16px;line-height:1.8;color:#f4d4a3}#installSteps{padding-inline-start:23px;color:#cfdaea;font-size:14px;line-height:1.9}#installSteps li{margin-bottom:10px}#installDialog label{display:block;font-size:12px;color:#a3b4cc;margin-top:18px}#installLink{width:100%;box-sizing:border-box;padding:12px 9px;font:12px Arial,sans-serif;border:1px solid #48617c;border-radius:8px;background:#0c1728;color:#b8dce7;min-height:44px}#installDialog .primary,#installDialog .secondary{display:block;width:100%;min-width:0;margin-top:12px}#installDialog small{font-size:11px;line-height:1.7;color:#8fa4bc}#copyInstallStatus{font-size:13px;color:#a4d6c7;line-height:1.7}.dialog-close{float:left}#installAgain{font-size:13px;min-height:44px}#installDialog::backdrop{background:#000b}
+
+.speech-feedback{font-size:13px;line-height:1.8;color:#a9c5d7;overflow-wrap:anywhere}.next-word{text-decoration:underline;text-decoration-color:#e4bb7a;text-underline-offset:6px}#expectedReadingText{color:#efca91}
+
+#micTestLevel{display:block;width:100%;height:28px;margin:18px 0}#micTestRetry{width:100%;min-width:0}.top-actions{gap:3px}.top-actions #micTestOpen{font-size:11px;padding-inline:6px}#micTestWelcome{font-size:13px;min-height:44px}.app-title{font-size:13px}@media(max-width:359px){.app-title{font-size:11px}.top-actions .orientation{font-size:10px;padding-inline:4px;min-width:39px}.top-actions #micTestOpen{max-width:64px;font-size:10px}}

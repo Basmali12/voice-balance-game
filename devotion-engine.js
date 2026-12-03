@@ -2,7 +2,7 @@
 globalThis.DevotionEngine=(()=>{
  const joined={بسمالله:'بسم الله',الحمدلله:'الحمد لله',سبحانالله:'سبحان الله',اللهاكبر:'الله اكبر'};
  const plain=s=>s.normalize('NFKC').replace(/\p{M}/gu,'').replace(/[ـٰ]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ؤ/g,'و').replace(/ئ/g,'ي').replace(/[^\u0621-\u064A\s]/g,' ').replace(/\s+/g,' ').trim().replace(/(^| )(بسمالله|الحمدلله|سبحانالله|اللهاكبر)(?= |$)/g,(_,space,word)=>space+joined[word]);
- const aliases={العلمين:'العالمين',ملك:'مالك',الصرط:'الصراط',صرط:'صراط',السموت:'السماوات',ييوده:'يوده',يووده:'يوده'};
+ const aliases={العلمين:'العالمين',ملك:'مالك',الصرط:'الصراط',صرط:'صراط',السموت:'السماوات',الرحمان:'الرحمن',ييوده:'يوده',يووده:'يوده'};
  const tokens=s=>plain(s).split(' ').filter(Boolean).map(w=>aliases[w]||w);
  const readingWords=plan=>plan.verses.flatMap(v=>v.text.split(/\s+/).filter(w=>plain(w)).map(w=>({text:w,verse:v.number,match:tokens(w)[0]})));
  const phrases=text=>Array.from(plain(text).matchAll(/(?:^| )(سبحان الله العظيم|سبحان الله وبحمده|الله اكبر|الحمد لله|سبحان الله)(?= |$)/g)).map(m=>m[1]);
