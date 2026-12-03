@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "خطوة وثبات — مغامرة بصوتك",
+  "short_name": "خطوة وثبات",
+  "description": "لعبة توازن عربية بصوتك. تتطلب اتصالًا بالإنترنت.",
+  "lang": "ar",
+  "dir": "rtl",
+  "start_url": "./?launch=installed",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0b111d",
+  "theme_color": "#0d1422",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
