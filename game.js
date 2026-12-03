@@ -4,14 +4,16 @@ const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
 const exclusiveRecognition=/Android/i.test(navigator.userAgent||'')||(/Linux.*arm/i.test(navigator.platform||'')&&(navigator.maxTouchPoints||0)>0);
 let state='idle',demo=false,balance=1,progress=0,elapsed=0,clock=0,last=0,fallTime=0,recognizer=null,session=0,restarting=null,lastBoost=-10,cueUntil=0;
 let stepLeft=0,speed=0,lastPhrase=-100,dangerTime=0,walkPhase=0,audio=null,baseline=0,calibration=[],noise=.003,lastVoiced=-100,levels=[],peak=0,lastPhraseSample=-100;
-const BUILD='إصدار 19';
+const BUILD='إصدار 20';
 let voiceOwner=null,recognitionEpoch=0,speechReady=false,listenSince=0;
 const record=()=>{};let acceptedTotal=0,lastAccepted='';
 const PATH_LENGTH=1.2;
 const SILENT_SPEED=.008,DANGER_SECONDS=2;
 let flight=null,helpReadyAt=0,voiceSpanStart=-100,voiceSegment=0,usedHelpSegment=-1;
 const normalize=s=>s.normalize('NFKC').replace(/[\u064B-\u065F\u0670\u0640]/g,'').replace(/[أإآٱ]/g,'ا').replace(/ى/g,'ي').replace(/ؤ/g,'و').replace(/ئ/g,'ي').replace(/[^\u0621-\u064A\s]/g,' ').replace(/\s+/g,' ').trim().replace(/(^| )(?:ياالله|يالله)(?= |$)/g,'$1يا الله').replace(/(^| )ياعلي(?= |$)/g,'$1يا علي');
-const phraseCount=s=>Array.from(normalize(s).matchAll(/(?:^| )(يا الله اكبر|يا علي مدد|الله اكبر|يا علي|يا الله|يا رسول الله)(?= |$)/g)).filter(m=>!['يا الله اكبر','يا علي مدد'].includes(m[1])).length;
+const commandText=s=>normalize(s).replace(/(^| )يا\s*ام\s*البني+ن(?= |$)/g,'$1يا ام البنين').replace(/(^| )يا\s*فاطم[ةه]\s*الزهراء(?= |$)/g,'$1يا فاطمة الزهراء');
+const gameCommands=s=>Array.from(commandText(s).matchAll(/(?:^| )(يا الله اكبر|يا علي مدد|يا ام البنين|يا فاطمة الزهراء|الله اكبر|يا علي|يا الله|يا رسول الله)(?= |$)/g)).filter(m=>!['يا الله اكبر','يا علي مدد'].includes(m[1])).map(m=>({text:m[1],kind:['يا ام البنين','يا فاطمة الزهراء'].includes(m[1])?'help':'walk'}));
+const phraseCount=s=>gameCommands(s).filter(c=>c.kind==='walk').length;
 const matches=s=>phraseCount(s)>0;
 const helpWords=s=>Array.from(normalize(s).replace(/يا{2,}/g,'يا').replace(/علي{2,}/g,'علي').replace(/الله{2,}/g,'الله').matchAll(/(?:^| )(يا الله اكبر|يا علي مدد|يا علي|يا الله)(?= |$)/g)).some(m=>m[1]==='يا علي'||m[1]==='يا الله');
 function canHearStretch(){return clock-lastVoiced<.8&&lastVoiced-voiceSpanStart>=1.25&&voiceSegment!==usedHelpSegment;}
@@ -48,23 +50,36 @@ async function beginVoice(){if(state==='waiting')return;window.stopDevotionVoice
  }catch{if(id===session)audioFailure('تعذّر الوصول للمايك. جرّب زر تجربة المايك بالأعلى لفحص الإذن والجهاز.');return}}
  const r=new Speech();recognizer=r;r.lang='ar-SA';r.continuous=true;r.interimResults=true;r.maxAlternatives=1;bindRecognition(r,id);
  try{r.start()}catch{audioFailure('تعذّر بدء التعرّف الصوتي بهذا المتصفح.')}}
-function bindRecognition(r,id){let counts=new Map(),helpIndices=new Set(),epoch=0; r.onstart=()=>{if(id!==session)return;counts=new Map();helpIndices=new Set();epoch=++recognitionEpoch;record('listening-start');speechReady=true;listenSince=clock;mic('أستمع… قل أي عبارة من الأربع',true);if(state==='waiting'){$('overlay').hidden=true;$('cue').textContent='أستمع… قل إحدى العبارات لبدء الجولة';cueUntil=clock+8;}};
+function bindRecognition(r,id){let counts=new Map(),commandCounts=new Map(),helpIndices=new Set(),epoch=0,freshSpeech=false,priorHelpText='',priorHelpEpoch=0; r.onstart=()=>{if(id!==session)return;counts=new Map();commandCounts=new Map();helpIndices=new Set();freshSpeech=false;epoch=++recognitionEpoch;record('listening-start');speechReady=true;listenSince=clock;mic('أستمع… قل أي عبارة من الأربع',true);if(state==='waiting'){$('overlay').hidden=true;$('cue').textContent='أستمع… قل إحدى العبارات لبدء الجولة';cueUntil=clock+8;}};
+ r.onspeechstart=()=>{if(id===session)freshSpeech=true;};
  r.onresult=e=>{
   if(id!==session){record('ignored',{reason:'old-session'});return;}
   for(let i=e.resultIndex;i<e.results.length;i++){
-   const result=e.results[i];if(!result)continue;const transcript=result[0]?.transcript||'',n=phraseCount(transcript),previous=counts.get(i)||0;
+   const result=e.results[i];if(!result)continue;const transcript=result[0]?.transcript||'',commands=gameCommands(transcript),n=commands.filter(c=>c.kind==='walk').length,helpers=commands.filter(c=>c.kind==='help').length,previous=counts.get(i)||0,previousHelpers=commandCounts.get(i)||0;
+   const normalized=commandText(transcript),replayedHelp=helpers>0&&priorHelpEpoch!==epoch&&priorHelpText===normalized&&!freshSpeech;
    $('heard').textContent=transcript?(result.isFinal?'سمعت: ':'جارٍ التعرّف: ')+transcript:'بانتظار العبارة التالية…';
-   record('recognition',{index:i,final:result.isFinal,text:transcript,count:n,previous});
-   counts.set(i,Math.max(previous,n));
-   if(state==='waiting'){if(n>0||helpWords(transcript)){const firstStretch=canHearStretch();run();if(firstStretch)usedHelpSegment=-1;}else if(transcript.trim())$('description').textContent='وصل كلام من المتصفح، لكن لم يطابق إحدى العبارات. أعد العبارة بصوت عادي.';}
+   record('recognition',{index:i,final:result.isFinal,text:transcript,count:n,previous,helpers,replayedHelp});
+   counts.set(i,Math.max(previous,n));commandCounts.set(i,Math.max(previousHelpers,helpers));
+   if(helpers){priorHelpText=normalized;priorHelpEpoch=epoch;}
+   if(state==='waiting'&&(n>previous||(!replayedHelp&&helpers>previousHelpers)||(!helpers&&helpWords(transcript)))){const firstStretch=canHearStretch();run();if(firstStretch)usedHelpSegment=-1;}
    if(!['playing','lost','falling','helping'].includes(state))continue;
-   // Repeated calls are walking commands, not one long held call.
+   // Legacy measured stretch remains available where capture can coexist; distinct commands need no RMS.
    const key=epoch+':'+i,sameCall=!voiceOwner||voiceOwner.segment!==voiceSegment||voiceOwner.key===key;
    if((n>0||helpWords(transcript))&&sameCall)voiceOwner={segment:voiceSegment,key};
-   const isolatedCall=sameCall&&helpWords(transcript)&&n<=1&&normalize(transcript).split('يا ').length<=2;
+   const isolatedCall=!helpers&&sameCall&&helpWords(transcript)&&n<=1&&normalize(transcript).split('يا ').length<=2;
    if(!helpIndices.has(i)&&isolatedCall&&canHearStretch()&&summonHelp()){helpIndices.add(i);record('help',{text:transcript});continue;}
-   const words=Array.from(normalize(transcript).matchAll(/(?:^| )(يا الله اكبر|يا علي مدد|الله اكبر|يا علي|يا الله|يا رسول الله)(?= |$)/g)).filter(m=>!['يا الله اكبر','يا علي مدد'].includes(m[1])).map(m=>m[1]);
-   for(let j=previous;j<n;j++){const loud=phraseVolume();phrase({loud,interval:n-previous>1?.8:null,text:words[j]});}
+   let walkOrdinal=0,helpOrdinal=0;
+   for(const command of commands){
+    if(command.kind==='help'){
+     if(helpOrdinal++<previousHelpers||replayedHelp)continue;
+     if(state==='lost')newRound();
+     const accepted=summonHelp();record('help-command',{text:command.text,accepted,reason:accepted?'accepted':state==='helping'?'in-flight':'cooldown-or-state'});
+    }else{
+     if(walkOrdinal++<previous)continue;
+     if(!['playing','lost'].includes(state))continue;
+     const loud=phraseVolume();phrase({loud,interval:n-previous>1?.8:null,text:command.text});
+    }
+   }
   }
  };
 
