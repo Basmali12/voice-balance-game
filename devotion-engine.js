@@ -11,7 +11,7 @@ globalThis.DevotionEngine=(()=>{
   phase(){let before=0;for(const phase of this.plan.phases||[]){if(this.progress<before+phase.target)return{...phase,count:this.progress-before,before};before+=phase.target}return null;}
   increment(mode='manual'){if(this.complete)return false;this.mode=this.progress===0?mode:this.mode===mode?mode:'mixed';this.progress++;this.complete=this.progress===this.total;return true;}
   receive(key,text){if(this.complete)return 0;let record=this.records.get(key);if(!record){record={base:this.progress,used:new Set()};this.records.set(key,record)}const before=this.progress;
-   if(this.plan.kind==='counter'){phrases(text).forEach((phrase,i)=>{if(record.used.has(i))return;if(plain(this.phase()?.phrase||'')===phrase){this.increment('voice');record.used.add(i)}});}
+   if(this.plan.kind==='counter'){const occurrences=new Map();phrases(text).forEach(phrase=>{const ordinal=occurrences.get(phrase)||0;occurrences.set(phrase,ordinal+1);const identity=phrase+':'+ordinal;if(record.used.has(identity))return;record.used.add(identity);if(plain(this.phase()?.phrase||'')===phrase)this.increment('voice');});}
    else if(this.plan.kind==='reading'){const heard=tokens(text),target=readingWords(this.plan).map(w=>w.match);let best=0;for(let start=0;start<heard.length;start++){let n=0;while(start+n<heard.length&&record.base+n<target.length&&heard[start+n]===target[record.base+n])n++;best=Math.max(best,n);}const desired=Math.min(this.total,record.base+best);while(this.progress<desired)this.increment('voice');}
    return this.progress-before;
   }

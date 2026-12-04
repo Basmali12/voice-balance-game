@@ -4,7 +4,7 @@ const Speech=window.SpeechRecognition||window.webkitSpeechRecognition;
 const exclusiveRecognition=/Android/i.test(navigator.userAgent||'')||(/Linux.*arm/i.test(navigator.platform||'')&&(navigator.maxTouchPoints||0)>0);
 let state='idle',demo=false,balance=1,progress=0,elapsed=0,clock=0,last=0,fallTime=0,recognizer=null,session=0,restarting=null,lastBoost=-10,cueUntil=0;
 let stepLeft=0,speed=0,lastPhrase=-100,dangerTime=0,walkPhase=0,audio=null,baseline=0,calibration=[],noise=.003,lastVoiced=-100,levels=[],peak=0,lastPhraseSample=-100;
-const BUILD='إصدار 20';
+const BUILD='إصدار 21';
 let voiceOwner=null,recognitionEpoch=0,speechReady=false,listenSince=0;
 const record=()=>{};let acceptedTotal=0,lastAccepted='';
 const PATH_LENGTH=1.2;
@@ -22,7 +22,8 @@ const smooth=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t)};
 function flightPose(){if(!flight)return {lift:0,arrival:0,exit:0};const t=flight.time;return {lift:80*smooth((t-.65)/.8)*(1-smooth((t-3.25)/.8)),arrival:smooth(t/.65),exit:smooth((t-4.05)/.45)};}
 function tickFlight(dt){if(state!=='helping')return;flight.time+=dt;progress=flight.from+(flight.to-flight.from)*smooth((flight.time-1.45)/1.8);if(flight.time>=4.5){progress=flight.to;flight=null;state='playing';balance=1;dangerTime=0;stepLeft=0;lastPhrase=-100;helpReadyAt=clock+8;$('cue').textContent='رجعت للحبل · كمّل بالعبارات';cueUntil=clock+1.6;buttons();}update();}
 function mic(text,live=false){$('micStatus').textContent=text;$('dot').classList.toggle('live',live)}
-function closeAudio(){if(audio){audio.stream.getTracks().forEach(t=>t.stop());audio.context.close().catch(()=>{});audio=null}}
+function releaseAudio(resource){if(!resource||resource.closed)return;resource.closed=true;resource.stream?.getTracks().forEach(t=>t.stop());try{Promise.resolve(resource.context?.close()).catch(()=>{})}catch{}}
+function closeAudio(){const resource=audio;audio=null;releaseAudio(resource)}
 function stopSpeech(){speechReady=false;session++;clearTimeout(restarting);if(recognizer){recognizer.onend=null;recognizer.abort();recognizer=null}closeAudio();$('dot').classList.remove('live')}
 function show(title,description,startText='ابدأ بالصوت'){$('title').textContent=title;$('description').textContent=description;$('start').textContent=startText;$('overlay').hidden=false}
 function buttons(){for(const id of ['slow','fast','boost','help'])$(id).disabled=!demo||!['playing','lost'].includes(state)}
@@ -42,26 +43,26 @@ function phrase({interval=null,loud=false,fresh=true,text='عبارة يدوية
  record('accepted',{text,strong,gap:+gap.toFixed(2)});update();return true;
 }
 
-function sampleAudio(){if(!audio)return;audio.analyser.getFloatTimeDomainData(audio.data);let sum=0;for(const n of audio.data)sum+=n*n;const rms=Math.sqrt(sum/audio.data.length);if(rms>Math.max(.007,noise*2.5)){if(clock-lastVoiced>.16){voiceSpanStart=clock;voiceSegment++;}lastVoiced=clock;levels.push({time:clock,rms});}else noise=noise*.995+rms*.005;levels=levels.filter(s=>clock-s.time<2);peak=rms;$('volumeFill').style.width=Math.min(100,rms/Math.max(.025,baseline*1.7)*100)+'%';}
+function sampleAudio(){if(!audio?.analyser||!audio?.data)return;audio.analyser.getFloatTimeDomainData(audio.data);let sum=0;for(const n of audio.data)sum+=n*n;const rms=Math.sqrt(sum/audio.data.length);if(rms>Math.max(.007,noise*2.5)){if(clock-lastVoiced>.16){voiceSpanStart=clock;voiceSegment++;}lastVoiced=clock;levels.push({time:clock,rms});}else noise=noise*.995+rms*.005;levels=levels.filter(s=>clock-s.time<2);peak=rms;$('volumeFill').style.width=Math.min(100,rms/Math.max(.025,baseline*1.7)*100)+'%';}
 function phraseVolume(){const recent=levels.filter(s=>s.time>Math.max(lastPhraseSample,clock-1.1));lastPhraseSample=clock;const rms=recent.length?Math.max(...recent.map(s=>s.rms)):0;if(calibration.length<2&&rms>.007){calibration.push(rms);baseline=calibration.reduce((a,b)=>a+b,0)/calibration.length;}const loud=calibration.length>=2&&rms>baseline*1.28;$('volumeText').textContent=calibration.length<2?'قل العبارة مرتين بهدوء للمعايرة':loud?'أعلى نسبيًا · مريح':'الصوت المعتاد · تمت المعايرة';return loud;}
 function audioFailure(message){stopSpeech();state='paused';stepLeft=0;buttons();mic(message);show('الصوت متوقف',message+' تقدر تعيد المحاولة أو تختار وضع التجربة.','حاول تشغيل المايك')}
 async function beginVoice(){if(state==='waiting')return;window.stopDevotionVoice?.();reset();demo=false;if(!Speech){audioFailure('هذا المتصفح لا يدعم التعرّف على الكلام بالعربية. جرّب Chrome أو وضع التجربة.');return}state='waiting';mic('بانتظار إذن المايك…');$('title').textContent='اسمح باستخدام المايك';$('description').textContent='قل العبارة مرتين بهدوء لمعايرة صوتك. إذا تسكت، تمشي ببطء وتفقد توازنها وتسقط خلال نحو ٥ ثوانٍ.';const id=session;
- if(!exclusiveRecognition){try{const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:false}});if(id!==session){stream.getTracks().forEach(t=>t.stop());return}const context=new (window.AudioContext||window.webkitAudioContext)();await context.resume();if(id!==session){stream.getTracks().forEach(t=>t.stop());context.close();return}const analyser=context.createAnalyser();analyser.fftSize=1024;context.createMediaStreamSource(stream).connect(analyser);audio={stream,context,analyser,data:new Float32Array(analyser.fftSize)};
- }catch{if(id===session)audioFailure('تعذّر الوصول للمايك. جرّب زر تجربة المايك بالأعلى لفحص الإذن والجهاز.');return}}
+ if(!exclusiveRecognition){let acquired=null;try{const stream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:false}});acquired={stream,context:null,analyser:null,data:null,closed:false};if(id!==session){releaseAudio(acquired);return}audio=acquired;acquired.context=new (window.AudioContext||window.webkitAudioContext)();await acquired.context.resume();if(id!==session){releaseAudio(acquired);if(audio===acquired)audio=null;return}const analyser=acquired.context.createAnalyser();analyser.fftSize=1024;acquired.context.createMediaStreamSource(stream).connect(analyser);acquired.analyser=analyser;acquired.data=new Float32Array(analyser.fftSize);
+ }catch{releaseAudio(acquired);if(audio===acquired)audio=null;if(id===session)audioFailure('تعذّر الوصول للمايك. جرّب زر تجربة المايك بالأعلى لفحص الإذن والجهاز.');return}}
  const r=new Speech();recognizer=r;r.lang='ar-SA';r.continuous=true;r.interimResults=true;r.maxAlternatives=1;bindRecognition(r,id);
  try{r.start()}catch{audioFailure('تعذّر بدء التعرّف الصوتي بهذا المتصفح.')}}
-function bindRecognition(r,id){let counts=new Map(),commandCounts=new Map(),helpIndices=new Set(),epoch=0,freshSpeech=false,priorHelpText='',priorHelpEpoch=0; r.onstart=()=>{if(id!==session)return;counts=new Map();commandCounts=new Map();helpIndices=new Set();freshSpeech=false;epoch=++recognitionEpoch;record('listening-start');speechReady=true;listenSince=clock;mic('أستمع… قل أي عبارة من الأربع',true);if(state==='waiting'){$('overlay').hidden=true;$('cue').textContent='أستمع… قل إحدى العبارات لبدء الجولة';cueUntil=clock+8;}};
- r.onspeechstart=()=>{if(id===session)freshSpeech=true;};
+function bindRecognition(r,id){let counts=new Map(),commandCounts=new Map(),helpIndices=new Set(),epoch=0,awaitingFreshSpeech=false; r.onstart=()=>{if(id!==session)return;counts=new Map();commandCounts=new Map();helpIndices=new Set();awaitingFreshSpeech=epoch!==0;epoch=++recognitionEpoch;record('listening-start');speechReady=true;listenSince=clock;mic('أستمع… قل أي عبارة من الأربع',true);if(state==='waiting'){$('overlay').hidden=true;$('cue').textContent='أستمع… قل إحدى العبارات لبدء الجولة';cueUntil=clock+8;}};
+ r.onspeechstart=()=>{if(id===session)awaitingFreshSpeech=false;};
  r.onresult=e=>{
   if(id!==session){record('ignored',{reason:'old-session'});return;}
   for(let i=e.resultIndex;i<e.results.length;i++){
-   const result=e.results[i];if(!result)continue;const transcript=result[0]?.transcript||'',commands=gameCommands(transcript),n=commands.filter(c=>c.kind==='walk').length,helpers=commands.filter(c=>c.kind==='help').length,previous=counts.get(i)||0,previousHelpers=commandCounts.get(i)||0;
-   const normalized=commandText(transcript),replayedHelp=helpers>0&&priorHelpEpoch!==epoch&&priorHelpText===normalized&&!freshSpeech;
+   const result=e.results[i];if(!result)continue;const transcript=result[0]?.transcript||'';
+   if(awaitingFreshSpeech){record('ignored',{reason:'restart-awaiting-fresh-speech',index:i});continue;}
+   const commands=gameCommands(transcript),n=commands.filter(c=>c.kind==='walk').length,helpers=commands.filter(c=>c.kind==='help').length,previous=counts.get(i)||0,previousHelpers=commandCounts.get(i)||0;
    $('heard').textContent=transcript?(result.isFinal?'سمعت: ':'جارٍ التعرّف: ')+transcript:'بانتظار العبارة التالية…';
-   record('recognition',{index:i,final:result.isFinal,text:transcript,count:n,previous,helpers,replayedHelp});
+   record('recognition',{index:i,final:result.isFinal,text:transcript,count:n,previous,helpers});
    counts.set(i,Math.max(previous,n));commandCounts.set(i,Math.max(previousHelpers,helpers));
-   if(helpers){priorHelpText=normalized;priorHelpEpoch=epoch;}
-   if(state==='waiting'&&(n>previous||(!replayedHelp&&helpers>previousHelpers)||(!helpers&&helpWords(transcript)))){const firstStretch=canHearStretch();run();if(firstStretch)usedHelpSegment=-1;}
+   if(state==='waiting'&&(n>previous||helpers>previousHelpers||(!helpers&&helpWords(transcript)))){const firstStretch=canHearStretch();run();if(firstStretch)usedHelpSegment=-1;}
    if(!['playing','lost','falling','helping'].includes(state))continue;
    // Legacy measured stretch remains available where capture can coexist; distinct commands need no RMS.
    const key=epoch+':'+i,sameCall=!voiceOwner||voiceOwner.segment!==voiceSegment||voiceOwner.key===key;
@@ -71,20 +72,21 @@ function bindRecognition(r,id){let counts=new Map(),commandCounts=new Map(),help
    let walkOrdinal=0,helpOrdinal=0;
    for(const command of commands){
     if(command.kind==='help'){
-     if(helpOrdinal++<previousHelpers||replayedHelp)continue;
+     if(helpOrdinal++<previousHelpers)continue;
      if(state==='lost')newRound();
      const accepted=summonHelp();record('help-command',{text:command.text,accepted,reason:accepted?'accepted':state==='helping'?'in-flight':'cooldown-or-state'});
     }else{
      if(walkOrdinal++<previous)continue;
      if(!['playing','lost'].includes(state))continue;
-     const loud=phraseVolume();phrase({loud,interval:n-previous>1?.8:null,text:command.text});
+     // A batch has no per-utterance timing. Grant its steps without inventing a fast rhythm.
+     const loud=phraseVolume();phrase({loud,interval:n-previous>1?Infinity:null,text:command.text});
     }
    }
   }
  };
 
  r.onerror=e=>{if(id!==session)return;record('recognition-error',{reason:e.error});if(e.error==='no-speech'){mic('أستمع · السكوت يزيد خطر السقوط',true);return}const errors={'not-allowed':'لم يُسمح بالمايك. افتح إعدادات الموقع بجانب العنوان ← الأذونات ← الميكروفون ← سماح، أو افحص زر تجربة المايك.','service-not-allowed':'خدمة التعرّف الصوتي غير مسموحة بهذا المتصفح.','audio-capture':'ما لكيت مايك متاح.','network':'تعذّر الاتصال بخدمة التعرّف. تأكد من الإنترنت.','language-not-supported':'خدمة المتصفح ما تدعم العربية المختارة.'};audioFailure(errors[e.error]||'تعذّر تشغيل التعرّف الصوتي: '+e.error)};
- r.onend=()=>{speechReady=false;record('listening-end');if(id!==session||!['playing','waiting','falling','lost','helping'].includes(state))return;mic('إعادة توصيل الاستماع…');restarting=setTimeout(()=>{if(id!==session)return;try{r.start()}catch{audioFailure('تعذّرت إعادة تشغيل الاستماع.')}},250)};
+ r.onend=()=>{if(id!==session)return;speechReady=false;record('listening-end');if(!['playing','waiting','falling','lost','helping'].includes(state))return;mic('إعادة توصيل الاستماع…');restarting=setTimeout(()=>{if(id!==session)return;try{r.start()}catch{audioFailure('تعذّرت إعادة تشغيل الاستماع.')}},250)};
 }
 $('sceneAssist').onclick=()=>{if(exclusiveRecognition)summonHelp()};$('start').onclick=beginVoice;$('demo').onclick=()=>{reset();demo=true;run()};$('slow').onclick=()=>{if(demo)phrase({interval:2.2})};$('fast').onclick=()=>{if(demo)phrase({interval:.55})};$('boost').onclick=()=>{if(demo)phrase({interval:.55,loud:true})};$('help').onclick=()=>{if(demo)summonHelp()};$('retry').onclick=()=>{if(['playing','lost','helping'].includes(state)){newRound();return}reset();mic('المايك غير مفعّل');$('mode').textContent='بانتظار البداية';show('مستعد لعبور جديد؟','اختَر الصوت أو وضع التجربة وابدأ من البداية.')};
 let demoHold=null,demoHeld=false;
@@ -122,7 +124,13 @@ function render(dt){clock+=dt;sampleAudio();tickFlight(dt);if(state==='waiting'&
  path([[0,-44],[-1,-69]],'#65c1b8',15);path([[-1,-63],[-19,-57+walk*2],[-34,-62]],'#67c7bf',6);path([[3,-63],[23,-64-walk*2],[37,-70]],'#67c7bf',6);path([[-34,-62],[-40,-64]],'#e9bd93',5);path([[37,-70],[42,-71]],'#e9bd93',5);
  ctx.fillStyle='#e9bd93';ctx.beginPath();ctx.arc(0,-83,10,0,7);ctx.fill();ctx.fillStyle='#26303c';ctx.beginPath();ctx.arc(0,-87,10,Math.PI,Math.PI*2);ctx.fill();path([[-7,-72],[8,-72],[17+Math.sin(clock*4)*3,-66]],'#edb779',5);if(body.danger){path([[-4,1],[5,1]],'#162330',5);path([[6,-15],[14,-15]],'#162330',5);}else{path([[-12,-2],[-3,-2]],'#162330',5);path([[5,1],[14,1]],'#162330',5);}ctx.restore();
  if(state==='playing'&&elapsed-lastBoost<.65){ctx.strokeStyle='#9ce7cb';ctx.globalAlpha=1-(elapsed-lastBoost)/.65;ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,y-40,35+(elapsed-lastBoost)*60,0,7);ctx.stroke();ctx.globalAlpha=1}
- requestAnimationFrame(frame)}
-function frame(ts){const dt=Math.min((ts-last)/1000||0,.05);last=ts;render(dt)}
+}
+let animationFrame=null;
+function sceneVisible(){return !document.hidden&&!$('gameView').hidden;}
+function scheduleFrame(){if(animationFrame===null&&sceneVisible())animationFrame=requestAnimationFrame(frame);}
+function syncSceneAnimation(){if(!sceneVisible()){if(animationFrame!==null&&typeof cancelAnimationFrame==='function')cancelAnimationFrame(animationFrame);animationFrame=null;last=0;return}scheduleFrame();}
+function frame(ts){animationFrame=null;if(!sceneVisible()){last=0;return}const dt=Math.min((ts-last)/1000||0,.05);last=ts;render(dt);scheduleFrame();}
+document.addEventListener('visibilitychange',syncSceneAnimation);
+window.addEventListener?.('game-statechange',syncSceneAnimation);
 $('build').textContent=BUILD;
-if(!Speech)mic('التعرّف الصوتي غير مدعوم بهذا المتصفح');requestAnimationFrame(frame);
+if(!Speech)mic('التعرّف الصوتي غير مدعوم بهذا المتصفح');scheduleFrame();

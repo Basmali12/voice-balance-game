@@ -44,11 +44,16 @@
   const triggers = [install, document.getElementById('installAgain')].filter(Boolean);
   let installing = false, actionConfirmed = false, promptTimer = null;
   const currentAppURL = () => { const url = new URL(root); url.searchParams.set('release', release); return url.href; };
-  function showInstall(message, showSteps = true) {
+  function showInstall(message, showSteps = true, openOnDemand = true) {
     installMessage.textContent = message; help.textContent = message;
     steps.hidden = !showSteps; retryInstall.hidden = !promptEvent || installing;
     installLink.value = currentAppURL();
-    if (!dialog.open) dialog.showModal();
+    if (!dialog.open) {
+      // Completion can arrive after the user has closed this dialog and started playing.
+      // Keep asynchronous feedback visible without taking focus or blocking another activity.
+      if (openOnDemand && !active() && !document.getElementById('micDialog')?.open) dialog.showModal();
+      else hint(message);
+    }
   }
   function fillInstallSteps() {
     const ua = navigator.userAgent;
@@ -83,7 +88,7 @@
   });
   window.addEventListener('appinstalled', () => {
     installedThisPage = true; promptEvent = null; installing = false; clearTimeout(promptTimer);
-    showInstall('أكّد المتصفح اكتمال التثبيت. افتح التطبيق من أيقونته على جهازك.', false);
+    showInstall('أكّد المتصفح اكتمال التثبيت. افتح التطبيق من أيقونته على جهازك.', false, false);
     renderInstall();
   });
   standalone.addEventListener?.('change', renderInstall);
@@ -96,7 +101,7 @@
     const useCaptured = !!promptEvent && (preferCapturedPrompt || typeof navigator.install !== 'function');
     if (!useCaptured && typeof navigator.install !== 'function') { showInstall('هذا المتصفح لم يوفّر نافذة تثبيت مباشرة الآن. تقدر تثبّت التطبيق من قائمته بالخطوات التالية.', true); return; }
     installing = true; renderInstall(); showInstall('نطلب نافذة التثبيت من المتصفح… ظهورها وإتمامها يعتمد على دعم جهازك.', false);
-    promptTimer = setTimeout(() => { if (installing) showInstall('الطلب بانتظار المتصفح. إذا ما ظهرت نافذة النظام، استخدم خطوات التثبيت أدناه.', true); }, 4000);
+    promptTimer = setTimeout(() => { if (installing) showInstall('الطلب بانتظار المتصفح. إذا ما ظهرت نافذة النظام، استخدم خطوات التثبيت أدناه.', true, false); }, 4000);
     let request;
     try {
       // Invoke synchronously inside the click handler, before any awaited work.
@@ -107,12 +112,12 @@
     } catch (error) { request = Promise.reject(error); }
     request.then(result => {
       if (installedThisPage) return;
-      if (result.kind === 'native') { actionConfirmed = true; showInstall('أكّد المتصفح إتمام التثبيت أو فتح التطبيق المثبّت. يمكنك متابعة التطبيق من أيقونته.', false); }
-      else if (result.choice.outcome === 'accepted') showInstall('اخترت التثبيت. ننتظر إشعار المتصفح باكتماله؛ لا تغلق خطوة التأكيد إذا ظهرت.', true);
-      else showInstall('أُغلقت نافذة التثبيت أو لم يكتمل الطلب. تقدر تعيد المحاولة من قائمة المتصفح.', true);
+      if (result.kind === 'native') { actionConfirmed = true; showInstall('أكّد المتصفح إتمام التثبيت أو فتح التطبيق المثبّت. يمكنك متابعة التطبيق من أيقونته.', false, false); }
+      else if (result.choice.outcome === 'accepted') showInstall('اخترت التثبيت. ننتظر إشعار المتصفح باكتماله؛ لا تغلق خطوة التأكيد إذا ظهرت.', true, false);
+      else showInstall('أُغلقت نافذة التثبيت أو لم يكتمل الطلب. تقدر تعيد المحاولة من قائمة المتصفح.', true, false);
     }).catch(error => {
       const message = error?.name === 'AbortError' ? 'أُلغي التثبيت أو لم يستطع المتصفح إتمامه.' : 'المتصفح لم يسمح ببدء التثبيت المباشر هنا.';
-      showInstall(message + ' استخدم الخطوات أدناه، أو جرّب نافذة المتصفح إذا أصبحت متاحة.', true);
+      showInstall(message + ' استخدم الخطوات أدناه، أو جرّب نافذة المتصفح إذا أصبحت متاحة.', true, false);
     }).finally(() => { clearTimeout(promptTimer); installing = false; renderInstall(); retryInstall.hidden = !promptEvent; });
   }
   for (const button of triggers) button.addEventListener('click', () => requestInstall());
@@ -131,7 +136,24 @@
     document.getElementById('updateText').textContent = active() ? 'تحديث جديد جاهز؛ تقدر تطبّقه بعد الجولة.' : 'نسخة أحدث جاهزة: ' + latest.label;
     action.disabled = active();
   }
-  window.addEventListener('game-statechange', renderUpdate);
+  const tabButtons = Array.from(document.querySelectorAll('[data-tab]'));
+  function syncTabFocus() {
+    for (const button of tabButtons) button.setAttribute('tabindex', button.getAttribute('aria-selected') === 'true' ? '0' : '-1');
+  }
+  for (const button of tabButtons) button.addEventListener('keydown', event => {
+    const index = tabButtons.indexOf(button);
+    let next;
+    // The tab strip is RTL: moving visually left advances through DOM order.
+    if (event.key === 'ArrowLeft') next = (index + 1) % tabButtons.length;
+    else if (event.key === 'ArrowRight') next = (index - 1 + tabButtons.length) % tabButtons.length;
+    else if (event.key === 'Home') next = 0;
+    else if (event.key === 'End') next = tabButtons.length - 1;
+    else return;
+    event.preventDefault();
+    tabButtons[next].click();
+    tabButtons[next].focus();
+  });
+  window.addEventListener('game-statechange', () => { syncTabFocus(); renderUpdate(); });
   action.addEventListener('click', () => {
     if (!latest || active()) return;
     const url = new URL(root); url.searchParams.set('release', latest.version); url.searchParams.set('fresh', Date.now());
@@ -174,5 +196,5 @@
   window.addEventListener('online', () => checkVersion(true));
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(true); });
   document.getElementById('enterApp').addEventListener('click', () => { document.getElementById('welcome').hidden = true; document.querySelector('main').inert = false; });
-  renderOrientation(); renderInstall(); checkVersion();
+  syncTabFocus(); renderOrientation(); renderInstall(); checkVersion();
 })();
